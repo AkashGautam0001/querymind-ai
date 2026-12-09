@@ -9,6 +9,7 @@ STRATEGIES = {
     "fixed": "Fixed size",
     "semantic": "Semantic (slower, uses extra embeddings)",
 }
+_STRATEGY_SHORT = {"parent_child": "Parent–child", "fixed": "Fixed size", "semantic": "Semantic"}
 _STATUS_LABEL = {
     "pending": "⏳ Waiting",
     "processing": "⚙️ Processing",
@@ -43,8 +44,11 @@ def _show_result(result: dict, name: str) -> None:
 
 
 st.header("Documents")
+st.caption("Add the files and web pages you want to ask questions about.")
 
-upload_tab, url_tab = st.tabs([":material/upload_file: Upload files", ":material/language: Add a web page"])
+upload_tab, url_tab = st.tabs(
+    [":material/upload_file: Upload files", ":material/language: Add a web page"]
+)
 
 with upload_tab, st.form("upload_form", clear_on_submit=True):
     files = st.file_uploader(
@@ -78,11 +82,12 @@ with url_tab, st.form("url_form", clear_on_submit=True):
             except api.APIError as exc:
                 st.error(str(exc), icon=":material/error:")
 
-st.subheader("Your documents")
+st.space("small")
 
 
 def _document_table() -> bool:
-    """Renders the table; returns True while any document is still being processed."""
+    """Renders the summary and table; returns True while any document is
+    still being processed."""
     try:
         data = api.list_documents(limit=100)
     except api.APIError as exc:
@@ -90,6 +95,13 @@ def _document_table() -> bool:
         return False
 
     docs = data["documents"]
+    ready = [d for d in docs if d["status"] == "completed"]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Documents", data["total"], border=True)
+    c2.metric("Ready to search", len(ready), border=True)
+    c3.metric("Searchable chunks", f"{sum(d['chunk_count'] for d in ready):,}", border=True)
+
+    st.subheader("Your documents")
     if not docs:
         st.caption("Nothing here yet. Upload a file or add a web page above.")
         return False
@@ -101,7 +113,7 @@ def _document_table() -> bool:
             "Status": _STATUS_LABEL.get(d["status"], d["status"]),
             "Chunks": d["chunk_count"],
             "Size": _human_size(d["file_size_bytes"]),
-            "Strategy": d["chunking_strategy"],
+            "Chunking": _STRATEGY_SHORT.get(d["chunking_strategy"], d["chunking_strategy"]),
             "Added": datetime.fromisoformat(d["created_at"]),
         }
         for d in docs

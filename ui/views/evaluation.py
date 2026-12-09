@@ -114,6 +114,24 @@ def _runs_section() -> None:
         st.caption("No runs yet.")
         return
 
+    finished = [r for r in runs if r["status"] == "completed"]  # newest first
+    if finished:
+        latest = finished[0]
+        previous = finished[1] if len(finished) > 1 else None
+        st.caption("Latest completed run" + (" · change since the previous run" if previous else ""))
+        for col, (key, label) in zip(st.columns(4), _METRICS.items(), strict=True):
+            value = latest[f"mean_{key}"]
+            prev = previous[f"mean_{key}"] if previous else None
+            delta = f"{value - prev:+.2f}" if value is not None and prev is not None else None
+            col.metric(
+                label,
+                "—" if value is None else f"{value:.2f}",
+                delta=delta,
+                help=_METRIC_HELP[key],
+                border=True,
+            )
+        st.space("small")
+
     st.dataframe(
         [
             {
@@ -138,7 +156,6 @@ def _runs_section() -> None:
             st.error(f"Run failed: {r['error_message']}", icon=":material/error:")
             break
 
-    finished = [r for r in runs if r["status"] == "completed"]
     if not finished:
         return
 

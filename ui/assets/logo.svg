@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40" viewBox="0 0 200 40" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D5DFC"/>
+      <stop offset="1" stop-color="#B26BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#g)"/>
+  <circle cx="18" cy="18" r="8" stroke="#fff" stroke-width="3"/>
+  <path d="M24 24l6.5 6.5" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="18" cy="18" r="2.4" fill="#fff"/>
+  <text x="52" y="27" font-family="'Plus Jakarta Sans','Segoe UI',Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#8B7CFF">QueryMind</text>
+</svg>

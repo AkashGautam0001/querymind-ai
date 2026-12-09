@@ -1,0 +1,41 @@
+[client]
+# Hide the "Deploy" button and developer menu items from end users.
+toolbarMode = "minimal"
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+headingFontSizes = ["2rem", "1.4rem", "1.15rem"]
+headingFontWeights = [700, 650, 600]
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+showSidebarBorder = false
+linkUnderline = false
+
+[theme.light]
+primaryColor = "#5B4BF5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F4F8"
+textColor = "#16161D"
+borderColor = "#E4E4EC"
+linkColor = "#5B4BF5"
+dataframeHeaderBackgroundColor = "#F4F4F8"
+
+[theme.light.sidebar]
+backgroundColor = "#F7F7FA"
+secondaryBackgroundColor = "#EEEEF4"
+
+[theme.dark]
+primaryColor = "#8B7CFF"
+backgroundColor = "#0D0E12"
+secondaryBackgroundColor = "#181A21"
+textColor = "#E8E8EE"
+borderColor = "#262833"
+linkColor = "#A99EFF"
+dataframeHeaderBackgroundColor = "#15171D"
+
+[theme.dark.sidebar]
+backgroundColor = "#111217"
+secondaryBackgroundColor = "#1B1D25"
