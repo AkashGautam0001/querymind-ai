@@ -2,8 +2,6 @@
 
 A production-style **RAG (Retrieval-Augmented Generation) backend** built with FastAPI. Upload PDFs, Word documents or web pages, then ask questions and get streamed answers grounded in those documents, with checked inline citations like `[1]`, `[2]`.
 
-> **Status: work in progress.** The app does not start yet. See [Known issues](#known-issues) for what needs fixing first.
-
 ---
 
 ## Features
@@ -21,6 +19,7 @@ A production-style **RAG (Retrieval-Augmented Generation) backend** built with F
 - **Semantic cache** in Redis, so near-duplicate questions skip the whole pipeline.
 - **Evaluation**: RAGAS-style LLM-judge metrics (faithfulness, answer relevancy, context precision, context recall), written by hand without the `ragas` package.
 - **Production basics**: API-key auth, per-IP rate limiting, structured logging (structlog), optional OpenTelemetry tracing, and liveness/readiness health checks.
+- **Zero-setup database**: tables, the Qdrant collection and the storage bucket are created automatically on first start.
 
 ## Architecture
 
@@ -31,7 +30,7 @@ A production-style **RAG (Retrieval-Augmented Generation) backend** built with F
                        │                             │ parse → chunk → embed
        ┌───────────────┼──────────────┬──────────────┤
        ▼               ▼              ▼              ▼
-   PostgreSQL       Qdrant          Redis         MinIO (S3)
+   PostgreSQL       Qdrant          Redis       S3 storage
   docs, chunks,   dense + sparse   queue, cache,   raw files,
   chats, evals      vectors        rate limits    HTML snapshots
 ```
@@ -49,7 +48,7 @@ A production-style **RAG (Retrieval-Augmented Generation) backend** built with F
 | Vector DB | Qdrant |
 | Database | PostgreSQL + SQLAlchemy 2 (async) |
 | Queue / cache | Redis + arq |
-| Object storage | MinIO or any S3-compatible store |
+| Object storage | Any S3-compatible store (SeaweedFS in Docker Compose) |
 | Tooling | Python 3.11, uv |
 
 ## Project structure
@@ -61,7 +60,7 @@ app/
 ├── config.py            # all settings (env vars / .env)
 ├── api/routes/          # chat, documents, retrieve, context, eval, health
 ├── core/                # clients, auth, rate limit, cache, logging, storage
-├── db/                  # async engine and session
+├── db/                  # async engine, session, table creation
 ├── models/              # SQLAlchemy ORM models
 ├── schemas/             # Pydantic request/response models
 ├── ingestion/           # parsers, chunking strategies, embedding providers
@@ -76,25 +75,30 @@ app/
 
 ### Prerequisites
 
-- Python 3.11 and [uv](https://docs.astral.sh/uv/)
-- Docker, to run the backing services
-- An OpenAI API key and an Anthropic API key
+- Docker
+- An OpenAI API key (embeddings) and an Anthropic API key (answers)
+- For running outside Docker: Python 3.11 and [uv](https://docs.astral.sh/uv/)
 
-### 1. Start the backing services
+### Option A: everything in Docker (easiest)
 
 ```bash
-docker run -d --name rag-postgres -p 5432:5432 \
-  -e POSTGRES_USER=raguser -e POSTGRES_PASSWORD=ragpassword -e POSTGRES_DB=ragdb postgres:16
-docker run -d --name rag-qdrant -p 6333:6333 qdrant/qdrant
-docker run -d --name rag-redis  -p 6379:6379 redis:7
-docker run -d --name rag-minio  -p 9000:9000 -p 9001:9001 \
-  -e MINIO_ROOT_USER=ragminio -e MINIO_ROOT_PASSWORD=ragminiosecret \
-  minio/minio server /data --console-address ":9001"
+cp .env.example .env          # then put your two API keys in .env
+docker compose up --build
 ```
 
-### 2. Configure
+This starts the API on http://localhost:8000 (interactive docs at `/docs`), the background worker, PostgreSQL, Qdrant, Redis and SeaweedFS (S3-compatible storage).
 
-Create a `.env` file in the project root. The default hostnames (`postgres`, `qdrant`, ...) are Docker service names, so point them at `localhost` when running the app directly:
+The first build is large because `sentence-transformers` installs PyTorch. The first chat downloads the `bge-reranker-v2-m3` model (about 2 GB), which is cached in a Docker volume after that.
+
+### Option B: run the Python code on your machine
+
+Start only the backing services in Docker:
+
+```bash
+docker compose up -d postgres qdrant redis storage
+```
+
+Create `.env` from `.env.example` and change the hostnames to `localhost`:
 
 ```env
 OPENAI_API_KEY=sk-...
@@ -103,22 +107,29 @@ ANTHROPIC_API_KEY=sk-ant-...
 POSTGRES_HOST=localhost
 QDRANT_HOST=localhost
 REDIS_HOST=localhost
-MINIO_ENDPOINT=localhost:9000
+MINIO_ENDPOINT=localhost:8333
 ```
 
-### 3. Install and run
+Then install and run:
 
 ```bash
 uv sync
 
-# API (http://localhost:8000, interactive docs at /docs)
+# API (http://localhost:8000, docs at /docs)
 uv run uvicorn app.main:app --reload
 
 # Background worker, in a second terminal
 uv run arq app.worker.WorkerSettings
 ```
 
-The first request that uses reranking downloads the `bge-reranker-v2-m3` model (about 2 GB).
+On Windows, set `PYTHONIOENCODING=utf-8` before starting the worker. Otherwise arq's own log lines contain characters the console can't print, which shows harmless tracebacks.
+
+### Check it's working
+
+```bash
+curl http://localhost:8000/health/ready
+# {"status":"ready","checks":{"postgres":true,"qdrant":true,"redis":true,"storage":true}}
+```
 
 ## Configuration
 
@@ -127,6 +138,8 @@ Every setting in [app/config.py](app/config.py) can be overridden by an environm
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | (empty) | Required |
+| `POSTGRES_HOST` / `QDRANT_HOST` / `REDIS_HOST` | `postgres` / `qdrant` / `redis` | Docker Compose service names; use `localhost` outside Docker |
+| `MINIO_ENDPOINT` | `storage:8333` | S3 endpoint. The `MINIO_*` names are historical; any S3-compatible store works. |
 | `GENERATION_MODEL` | `claude-sonnet-4-6` | Claude model for answers and eval |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIMENSIONS` | `text-embedding-3-large` / `3072` | Dense embeddings |
 | `DEFAULT_CHUNKING_STRATEGY` | `parent_child` | `fixed`, `parent_child` or `semantic` |
@@ -170,37 +183,14 @@ curl -N -X POST http://localhost:8000/chat/stream \
   -d '{"query": "What is the refund policy?"}'
 ```
 
-The chat stream sends these events: `token` (`{"text"}`), `citations` (`{"citations": [...]}`), `no_context` (`{"message"}`) and finally `done` (`{"message_id", "conversation_id"}`). Send the `conversation_id` back in the next request to continue the conversation.
+The chat stream sends these events: `token` (`{"text"}`), `citations` (`{"citations": [...]}`), `no_context` (`{"message"}`), and finally `done` (`{"message_id", "conversation_id"}`). If something fails, the stream sends `error` (`{"message"}`) instead. Send the `conversation_id` back in the next request to continue the conversation.
 
-## Known issues
+## Limitations and next steps
 
-These were found by reading the code and confirmed by importing and running parts of it (December 2026). The first group stops the app from starting at all.
-
-**App won't start**
-
-- [ ] [app/config.py](app/config.py): `postgres_port` and `qdrant_port` are typed `str` but default to numbers, so settings validation fails. Change both to `int`.
-- [ ] [app/models/chunk.py](app/models/chunk.py): `primary_key`/`default` are passed to `UUID(...)` instead of `mapped_column(...)`, and `index=True` is passed to `ForeignKey(...)`.
-- [ ] [app/models/eval_question.py](app/models/eval_question.py): `nullable=True` is inside `ForeignKey(...)`, and `Mapped["Document" | None]` raises a `TypeError`. Use `Mapped["Document | None"]`.
-- [ ] [app/models/ingestion_job.py](app/models/ingestion_job.py): `value_callable` should be `values_callable`.
-- [ ] [app/ingestion/chunking/__init__.py](app/ingestion/chunking/__init__.py) is empty, but other modules import `ChunkData`, `get_chunker` and `STRATEGY_NAMES` from it.
-- [ ] [app/core/embedders.py](app/core/embedders.py) defines `close_embedder()`, but `main.py` and `worker.py` import `close_embedders`.
-- [ ] `asyncpg` (Postgres driver) and `python-multipart` (needed for file uploads) are missing from `pyproject.toml`.
-- [ ] Nothing creates the database tables: there are no Alembic migrations and no `create_all`.
-
-**Fails at runtime**
-
-- [ ] [app/ingestion/embeddings/openai_provider.py](app/ingestion/embeddings/openai_provider.py): `len(texts, self.batch_size)` should be `len(texts), self.batch_size`, and `inputs=` should be `input=`. Every upload and every chat fails.
-- [ ] [app/generation/anthropic_provider.py](app/generation/anthropic_provider.py): `self._client.message.stream` should be `messages.stream`. Every chat answer fails.
-- [ ] Enum typos: `DocumentStatus.PROCESSIONG`, `IngestionJobStatus.COMPELEED` and `MessageRole.ASSISTENT`, while the code uses the correct spellings. Ingestion and chat crash.
-- [ ] [app/core/clients.py](app/core/clients.py): `get_collection()` is called without a collection name, so `/health/ready` always reports Qdrant as down.
-- [ ] [app/core/auth.py](app/core/auth.py): raising `HTTPException` inside middleware returns a 500 instead of a 401. Return a `JSONResponse` instead, as `rate_limit.py` does.
-
-**Smaller things**
-
-- [ ] No `docker-compose.yml`, although the default hostnames assume one.
-- [ ] No tests.
-- [ ] The semantic cache uses Redis `KEYS`, which slows down as the cache grows.
-- [ ] The table name `ingesion_jobs` is misspelled. Fix it before the first migration.
+- **No migrations yet.** Tables are created on startup with `create_all`, which never changes an existing table. Add Alembic before changing the schema of a database that holds real data.
+- **No tests yet.**
+- **Development-only storage auth.** SeaweedFS in `docker-compose.yml` accepts any access key. Configure S3 credentials before exposing it.
+- **Relevance threshold.** `RELEVANCE_SCORE_THRESHOLD=0.0` is a starting point. Tune it on your own documents.
 
 ## License
 

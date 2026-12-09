@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 class MessageRole(enum.StrEnum):
     USER = "user"
-    ASSISTENT = "assistant"
+    ASSISTANT = "assistant"
 
 class Message(Base, TimestampMixin):
     __tablename__ = "messages"
@@ -22,7 +22,7 @@ class Message(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    conversation_id: Mapped[str] = mapped_column(
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("conversations.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[MessageRole] = mapped_column(

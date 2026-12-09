@@ -9,7 +9,7 @@ class AnthropicProvider(LLMProvider):
         self._client = AsyncAnthropic(api_key=api_key)
 
     async def stream(self, system_prompt: str, messages: list[dict], max_tokens: int, temperature: float) -> AsyncIterator[str]:
-        async with self._client.message.stream(
+        async with self._client.messages.stream(
             model=self.model,
             system=system_prompt,
             messages=messages,

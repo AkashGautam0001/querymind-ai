@@ -32,7 +32,7 @@ def get_redis_client() -> Redis:
 
 async def check_qdrant_connection() -> bool:
     try:
-        await get_qdrant_client().get_collection()
+        await get_qdrant_client().get_collections()
         return True
     except Exception:
         return False

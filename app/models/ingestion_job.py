@@ -16,11 +16,11 @@ if TYPE_CHECKING:
 class IngestionJobStatus(enum.StrEnum):
     PENDING = "pending"
     RUNNING = "running"
-    COMPELEED = "completed"
+    COMPLETED = "completed"
     FAILED = "failed"
 
 class IngestionJob(Base, TimestampMixin):
-    __tablename__ = "ingesion_jobs"
+    __tablename__ = "ingestion_jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -32,7 +32,7 @@ class IngestionJob(Base, TimestampMixin):
         SAEnum(
             IngestionJobStatus,
             name="ingestion_job_status",
-            value_callable = lambda obj: [e.value for e in obj]
+            values_callable = lambda obj: [e.value for e in obj]
         ),
         default=IngestionJobStatus.PENDING,
         server_default=IngestionJobStatus.PENDING.value

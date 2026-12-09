@@ -15,6 +15,8 @@ from app.core.logging import configure_logging, get_logger
 from app.core.rate_limit import RateLimitMiddleware
 from app.core.storage import ensure_bucket_exists
 from app.core.telemetry import setup_tracing
+from app.db.init_db import create_tables
+from app.db.session import engine
 from app.vectorstore.qdrant_setup import ensure_collection_exists
 
 settings = get_settings()
@@ -25,6 +27,7 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("starting_up", environment=settings.environment)
+    await create_tables()
     await ensure_collection_exists()
     await ensure_bucket_exists()
     yield
@@ -32,6 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await close_clients()
     await close_embedders()
     await close_llm_provider()
+    await engine.dispose()
 
 
 app = FastAPI(
@@ -42,8 +46,11 @@ app = FastAPI(
 
 setup_tracing(app)
 
-# Middleware — order matters: CORS first so preflight requests get the
-# right headers before auth or rate limiting can reject them.
+# Middleware: Starlette runs the LAST-added middleware FIRST (outermost).
+# CORS is added last so it handles browser preflight requests and adds its
+# headers to every response, including 401/429s from the layers below it.
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(APIKeyMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -51,8 +58,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(APIKeyMiddleware)
-app.add_middleware(RateLimitMiddleware)
 
 app.include_router(health.router)
 app.include_router(documents.router)

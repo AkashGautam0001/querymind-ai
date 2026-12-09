@@ -1,12 +1,12 @@
-from fastapi import HTTPException, Request
-from fastapi.security import APIKeyHeader
+import secrets
+
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import get_settings
 
-_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
-
 _PUBLIC_PATHS = {"/health/live", "/health/ready", "/"}
+
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
@@ -14,8 +14,12 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         if not settings.api_key or request.url.path in _PUBLIC_PATHS:
             return await call_next(request)
 
+        # Raising HTTPException inside middleware bypasses FastAPI's
+        # exception handlers and surfaces as a 500, so return the 401 directly.
         provided = request.headers.get("X-API-Key", "")
-        if provided != settings.api_key:
-            raise HTTPException(status_code=401, detail="Invalid or missing API key")
+        if not secrets.compare_digest(provided, settings.api_key):
+            return JSONResponse(
+                status_code=401, content={"detail": "Invalid or missing API key"}
+            )
 
         return await call_next(request)

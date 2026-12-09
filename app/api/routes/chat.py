@@ -9,7 +9,13 @@ from sse_starlette.sse import EventSourceResponse
 
 from app.core.logging import get_logger
 from app.db.session import AsyncSessionLocal, get_db
-from app.generation.events import CitationEvent, DoneEvent, NoContextEvent, TokenEvent
+from app.generation.events import (
+    CitationEvent,
+    DoneEvent,
+    ErrorEvent,
+    NoContextEvent,
+    TokenEvent,
+)
 from app.generation.pipeline import run_chat
 from app.models.conversation import Conversation
 from app.models.message import Message
@@ -35,6 +41,8 @@ def _frame_event(event) -> dict | None:
         return {"event": "no_context", "data": json.dumps({"message": event.message})}
     if isinstance(event, CitationEvent):
         return {"event": "citations", "data": json.dumps({"citations": event.citations})}
+    if isinstance(event, ErrorEvent):
+        return {"event": "error", "data": json.dumps({"message": event.message})}
     if isinstance(event, DoneEvent):
         return {
             "event": "done",
@@ -70,6 +78,11 @@ async def _run_chat_into_queue(payload: ChatRequest, queue: asyncio.Queue) -> No
                 await queue.put(event)
     except Exception:
         logger.error("chat_background_task_failed", exc_info=True)
+        # Tell the client something went wrong instead of silently ending the
+        # stream. The real error stays in the logs, not in the response.
+        await queue.put(
+            ErrorEvent(message="Something went wrong while generating the answer. Please try again.")
+        )
     finally:
         await queue.put(_SENTINEL)
 

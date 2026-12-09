@@ -16,3 +16,7 @@ class DoneEvent:
 @dataclass
 class NoContextEvent:
     message: str
+
+@dataclass
+class ErrorEvent:
+    message: str

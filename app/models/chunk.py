@@ -14,10 +14,10 @@ class Chunk(Base, TimestampMixin):
     __tablename__ = "chunks"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True, primary_key=True, default=uuid.uuid4)
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     document_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("documents.id", ondelete="CASCADE", index=True)
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
     )
     parent_chunk_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("chunks.id", ondelete="CASCADE"), nullable=True, index=True

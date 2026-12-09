@@ -9,7 +9,7 @@ from app.core.clients import get_arq_pool
 from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models.eval_question import EvalQuestion
-from app.models.evaluation import EvalRun, EvalRunStatus
+from app.models.evaluation import EvalRun
 from app.schemas.evaluation import (
     EvalQuestionCreate,
     EvalQuestionResponse,

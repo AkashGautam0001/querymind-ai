@@ -20,7 +20,7 @@ class SourceType(enum.StrEnum):
 
 class DocumentStatus(enum.StrEnum):
     PENDING="pending"
-    PROCESSIONG="processing"
+    PROCESSING="processing"
     COMPLETED="completed"
     FAILED="failed"
 
@@ -40,7 +40,7 @@ class Document(Base, TimestampMixin):
     status: Mapped[DocumentStatus] = mapped_column(
         SAEnum(
             DocumentStatus,
-            name="document_Status",
+            name="document_status",
             values_callable=lambda obj: [e.value for e in obj],
         ),
         default=DocumentStatus.PENDING,

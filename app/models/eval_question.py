@@ -20,9 +20,9 @@ class EvalQuestion(Base, TimestampMixin):
     question: Mapped[str] = mapped_column(Text)
     expected_answer: Mapped[str] = mapped_column(Text)
     document_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("documents.id", ondelete="SET NULL", nullable=True)
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
-    document: Mapped["Document" | None] = relationship()
+    document: Mapped["Document | None"] = relationship()
     results: Mapped[list["EvalResult"]] = relationship(
         back_populates="question", cascade="all, delete-orphan"
     )

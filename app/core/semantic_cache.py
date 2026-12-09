@@ -37,9 +37,8 @@ async def cache_lookup(
     try:
         redis = get_redis_client()
         scope = _scope_key(document_id)
-        keys = await redis.keys(f"{_PREFIX}:{scope}:*")
-
-        for key in keys:
+        # SCAN instead of KEYS: KEYS blocks Redis for the whole keyspace walk.
+        async for key in redis.scan_iter(match=f"{_PREFIX}:{scope}:*", count=500):
             raw = await redis.get(key)
             if not raw:
                 continue

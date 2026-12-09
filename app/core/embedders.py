@@ -23,7 +23,7 @@ def get_sparse_embedder() -> FastEmbedBM25Provider:
         _sparse_embedder = FastEmbedBM25Provider()
     return _sparse_embedder
 
-async def close_embedder() -> None:
+async def close_embedders() -> None:
     global _dense_embedder, _sparse_embedder
     if _dense_embedder is not None:
         await _dense_embedder.close()

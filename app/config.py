@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
-        env_File_encoding="utf-8",
+        env_file_encoding="utf-8",
         extra="ignore"
     )
 
@@ -17,15 +17,15 @@ class Settings(BaseSettings):
     postgres_password: str = "ragpassword"
     postgres_db: str = "ragdb"
     postgres_host: str = "postgres"
-    postgres_port: str = 5432
+    postgres_port: int = 5432
 
     qdrant_host: str = "qdrant"
-    qdrant_port: str = 6333
+    qdrant_port: int = 6333
 
     redis_host: str = "redis"
     redis_port: int = 6379
 
-    minio_endpoint: str = "minio:9000"
+    minio_endpoint: str = "storage:8333"
     minio_access_key: str = "ragminio"
     minio_secret_key: str = "ragminiosecret"
     minio_bucket: str = "rag-documents"

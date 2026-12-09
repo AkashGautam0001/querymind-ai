@@ -24,7 +24,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
     async def _embed_one_batch(self, texts: list[str]) -> list[list[float]]:
         response = await self._client.embeddings.create(
             model=self.model,
-            inputs=texts,
+            input=texts,
             dimensions=self.dimensions,
         )
         return [item.embedding for item in response.data]
@@ -33,7 +33,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         if not texts:
             return []
         results: list[list[float]] = []
-        for i in range(0, len(texts, self.batch_size)):
+        for i in range(0, len(texts), self.batch_size):
             batch = texts[i : i + self.batch_size]
             results.extend(await self._embed_one_batch(batch))
         return results

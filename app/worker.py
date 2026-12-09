@@ -4,6 +4,7 @@ from arq.connections import RedisSettings
 
 from app.config import get_settings
 from app.core.embedders import close_embedders
+from app.core.llm import close_llm_provider
 from app.core.logging import configure_logging, get_logger
 from app.evaluation.runner import run_evaluation
 from app.ingestion.pipeline import run_ingestion
@@ -30,6 +31,7 @@ async def on_startup(ctx: dict) -> None:
 async def on_shutdown(ctx: dict) -> None:
     logger.info("worker_shutting_down")
     await close_embedders()
+    await close_llm_provider()
 
 
 class WorkerSettings:
