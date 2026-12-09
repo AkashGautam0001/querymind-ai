@@ -1,6 +1,6 @@
 # QueryMind AI
 
-A production-style **RAG (Retrieval-Augmented Generation) backend** built with FastAPI. Upload PDFs, Word documents or web pages, then ask questions and get streamed answers grounded in those documents, with checked inline citations like `[1]`, `[2]`.
+A production-style **RAG (Retrieval-Augmented Generation) system**: a FastAPI backend plus a Streamlit web UI. Upload PDFs, Word documents or web pages, then ask questions and get streamed answers grounded in those documents, with checked inline citations like `[1]`, `[2]`.
 
 ---
 
@@ -19,6 +19,7 @@ A production-style **RAG (Retrieval-Augmented Generation) backend** built with F
 - **Semantic cache** in Redis, so near-duplicate questions skip the whole pipeline.
 - **Evaluation**: RAGAS-style LLM-judge metrics (faithfulness, answer relevancy, context precision, context recall), written by hand without the `ragas` package.
 - **Production basics**: API-key auth, per-IP rate limiting, structured logging (structlog), optional OpenTelemetry tracing, and liveness/readiness health checks.
+- **Web UI** (Streamlit): chat with sources, document upload with live status, and an evaluation dashboard.
 - **Zero-setup database**: tables, the Qdrant collection and the storage bucket are created automatically on first start.
 
 ## Architecture
@@ -41,6 +42,7 @@ A production-style **RAG (Retrieval-Augmented Generation) backend** built with F
 
 | Layer | Tools |
 |---|---|
+| UI | Streamlit |
 | API | FastAPI, Uvicorn, sse-starlette |
 | LLM | Anthropic Claude (generation and eval judge) |
 | Embeddings | OpenAI (dense), FastEmbed BM25 (sparse) |
@@ -69,6 +71,10 @@ app/
 ├── generation/          # prompt, LLM provider, chat pipeline, citation checks
 ├── evaluation/          # RAGAS-style metrics and runner
 └── vectorstore/         # Qdrant collection setup and writes
+ui/
+├── streamlit_app.py     # entry point: sidebar, API settings, navigation
+├── api.py               # HTTP client for the backend (incl. SSE parsing)
+└── views/               # chat, documents, evaluation pages
 ```
 
 ## Getting started
@@ -86,7 +92,7 @@ cp .env.example .env          # then put your two API keys in .env
 docker compose up --build
 ```
 
-This starts the API on http://localhost:8000 (interactive docs at `/docs`), the background worker, PostgreSQL, Qdrant, Redis and SeaweedFS (S3-compatible storage).
+Open **http://localhost:8501** for the web UI. This also starts the API on http://localhost:8000 (interactive docs at `/docs`), the background worker, PostgreSQL, Qdrant, Redis and SeaweedFS (S3-compatible storage).
 
 The first build is large because `sentence-transformers` installs PyTorch. The first chat downloads the `bge-reranker-v2-m3` model (about 2 GB), which is cached in a Docker volume after that.
 
@@ -120,6 +126,11 @@ uv run uvicorn app.main:app --reload
 
 # Background worker, in a second terminal
 uv run arq app.worker.WorkerSettings
+
+# Web UI (http://localhost:8501), in a third terminal
+cd ui
+pip install -r requirements.txt
+streamlit run streamlit_app.py
 ```
 
 On Windows, set `PYTHONIOENCODING=utf-8` before starting the worker. Otherwise arq's own log lines contain characters the console can't print, which shows harmless tracebacks.
@@ -130,6 +141,16 @@ On Windows, set `PYTHONIOENCODING=utf-8` before starting the worker. Otherwise a
 curl http://localhost:8000/health/ready
 # {"status":"ready","checks":{"postgres":true,"qdrant":true,"redis":true,"storage":true}}
 ```
+
+## Using the web UI
+
+1. **Documents**: upload PDF or Word files, or add a web page. The status changes from *Waiting* to *Ready* on its own while the worker processes them. If one fails, expand it to see why.
+2. **Chat**: ask questions. Answers stream in with numbered citations, and *Sources* shows which file and page each one came from. Use **Search in** to limit answers to one document, and **New chat** to start over.
+3. **Evaluation**: add test questions with the answer you expect, then click **Run evaluation**. Each run is scored from 0 to 1 on faithfulness, answer relevancy, context precision and context recall, and you can open a run to see each answer.
+
+The sidebar shows whether the API and each service are healthy. Under **API settings** you can point the UI at another server or enter an API key. You can also set these with the `QUERYMIND_API_URL` and `QUERYMIND_API_KEY` environment variables.
+
+The UI only needs `streamlit` and `httpx` ([ui/requirements.txt](ui/requirements.txt)) and talks to the backend over HTTP. That means you can host it separately, for example on Streamlit Community Cloud, with `ui/streamlit_app.py` as the main file and `QUERYMIND_API_URL` set to your hosted API's address.
 
 ## Configuration
 
@@ -188,7 +209,8 @@ The chat stream sends these events: `token` (`{"text"}`), `citations` (`{"citati
 ## Limitations and next steps
 
 - **No migrations yet.** Tables are created on startup with `create_all`, which never changes an existing table. Add Alembic before changing the schema of a database that holds real data.
-- **No tests yet.**
+- **No automated tests yet.**
+- **Shared rate limit for the UI.** Every request from the Streamlit UI comes from the same server IP, so all UI users share one `RATE_LIMIT_PER_MINUTE` budget. Raise it if several people use the UI at once.
 - **Development-only storage auth.** SeaweedFS in `docker-compose.yml` accepts any access key. Configure S3 credentials before exposing it.
 - **Relevance threshold.** `RELEVANCE_SCORE_THRESHOLD=0.0` is a starting point. Tune it on your own documents.
 

@@ -18,6 +18,17 @@ services:
       storage:
         condition: service_started
 
+  ui:
+    build: ./ui
+    environment:
+      QUERYMIND_API_URL: http://api:8000
+      QUERYMIND_API_KEY: ${API_KEY:-}
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_started
+
   worker:
     build: .
     command: ["arq", "app.worker.WorkerSettings"]
