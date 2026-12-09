@@ -63,19 +63,40 @@ for message in st.session_state.messages:
         _render_extras(message)
 
 if prompt := st.chat_input("Ask a question about your documents"):
+    # Sending a message while an answer is still streaming restarts this
+    # script, which abandons the unfinished answer. Say so instead of
+    # leaving the earlier question with no reply.
+    if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+        note = {
+            "role": "assistant",
+            "content": "_No answer shown: this question was interrupted by the next one. "
+            "Ask it again to see the answer._",
+        }
+        st.session_state.messages.append(note)
+        with st.chat_message("assistant"):
+            st.markdown(note["content"])
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
         result: dict = {"citations": [], "error": None}
+        status = st.empty()
+        status.caption(
+            ":material/hourglass_top: Searching your documents… "
+            "(the very first question can take a few minutes while the AI models load)"
+        )
 
         def _tokens():
+            first_event = True
             for event, data in api.stream_chat(
                 prompt,
                 conversation_id=st.session_state.conversation_id,
                 document_id=document_id,
             ):
+                if first_event:
+                    status.empty()
+                    first_event = False
                 if event == "token":
                     yield data["text"]
                 elif event == "no_context":
@@ -91,6 +112,7 @@ if prompt := st.chat_input("Ask a question about your documents"):
             answer = st.write_stream(_tokens())
         except api.APIError as exc:
             answer, result["error"] = "", str(exc)
+        status.empty()
 
         reply = {
             "role": "assistant",

@@ -113,6 +113,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 POSTGRES_HOST=localhost
 QDRANT_HOST=localhost
 REDIS_HOST=localhost
+REDIS_PORT=6380
 MINIO_ENDPOINT=localhost:8333
 ```
 

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 
 from app.reranking.base import Reranker
 
@@ -18,17 +19,25 @@ class CrossEncoderReranker(Reranker):
     def __init__(self, model_name: str = "BAAI/bge-reranker-v2-m3"):
         self.model_name = model_name
         self._model = None
+        # Loading runs in worker threads; without a lock, concurrent first
+        # requests would each download and load their own copy of the model.
+        self._load_lock = threading.Lock()
 
     def _load_model(self):
         if self._model is None:
-            # Imported here, not at module level — this dependency (and the
-            # model weights themselves) shouldn't be required just to
-            # import this module, and the actual download only needs to
-            # happen once, lazily, on first real use.
-            from sentence_transformers import CrossEncoder
+            with self._load_lock:
+                if self._model is None:
+                    # Imported here, not at module level — this dependency
+                    # (and the model weights themselves) shouldn't be
+                    # required just to import this module.
+                    from sentence_transformers import CrossEncoder
 
-            self._model = CrossEncoder(self.model_name)
+                    self._model = CrossEncoder(self.model_name)
         return self._model
+
+    async def warm_up(self) -> None:
+        """Downloads and loads the model ahead of the first query."""
+        await asyncio.to_thread(self._load_model)
 
     async def rerank(self, query: str, candidates: list[str]) -> list[float]:
         if not candidates:

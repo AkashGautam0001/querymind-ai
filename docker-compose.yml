@@ -64,7 +64,9 @@ services:
   redis:
     image: redis:7
     ports:
-      - "6379:6379"
+      # Host port 6380 so it doesn't clash with another Redis on 6379.
+      # Containers still reach it as redis:6379.
+      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

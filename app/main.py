@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from app.core.embedders import close_embedders
 from app.core.llm import close_llm_provider
 from app.core.logging import configure_logging, get_logger
 from app.core.rate_limit import RateLimitMiddleware
+from app.core.reranker import get_reranker
 from app.core.storage import ensure_bucket_exists
 from app.core.telemetry import setup_tracing
 from app.db.init_db import create_tables
@@ -24,13 +26,26 @@ configure_logging()
 logger = get_logger(__name__)
 
 
+async def _warm_up_reranker() -> None:
+    try:
+        await get_reranker().warm_up()
+        logger.info("reranker_ready", model=settings.rerank_model_name)
+    except Exception as exc:
+        # Not fatal: the first chat request will retry the load.
+        logger.warning("reranker_warm_up_failed", error=str(exc))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("starting_up", environment=settings.environment)
     await create_tables()
     await ensure_collection_exists()
     await ensure_bucket_exists()
+    # Load the reranker in the background so startup isn't blocked by the
+    # model download, but the first chat doesn't have to wait for it either.
+    warm_up_task = asyncio.create_task(_warm_up_reranker())
     yield
+    warm_up_task.cancel()
     logger.info("shutting_down")
     await close_clients()
     await close_embedders()
